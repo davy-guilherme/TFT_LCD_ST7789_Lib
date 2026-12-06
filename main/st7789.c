@@ -1,4 +1,4 @@
-#include "st7735.h"
+#include "st7789.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -30,7 +30,7 @@ static const uint8_t fonte_X[7] = {0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 
 static const uint8_t fonte_Y[7] = {0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100};
 static const uint8_t fonte_Z[7] = {0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111};
 
-static void st7735_command(st7735_t *dev, uint8_t command) {
+static void st7789_command(st7789_t *dev, uint8_t command) {
     gpio_set_level(dev->pin_dc, 0);
     spi_transaction_t t = {
         .length = 8,
@@ -39,7 +39,7 @@ static void st7735_command(st7735_t *dev, uint8_t command) {
     spi_device_transmit(dev->spi, &t);
 }
 
-static void st7735_data(st7735_t *dev, const uint8_t *data, int length) {
+static void st7789_data(st7789_t *dev, const uint8_t *data, int length) {
     gpio_set_level(dev->pin_dc, 1);
     spi_transaction_t t = {
         .length = length * 8,
@@ -48,47 +48,47 @@ static void st7735_data(st7735_t *dev, const uint8_t *data, int length) {
     spi_device_transmit(dev->spi, &t);
 }
 
-static void st7735_data_byte(st7735_t *dev, uint8_t data) {
-    st7735_data(dev, &data, 1);
+static void st7789_data_byte(st7789_t *dev, uint8_t data) {
+    st7789_data(dev, &data, 1);
 }
 
-void st7735_reset(st7735_t *dev) {
+void st7789_reset(st7789_t *dev) {
     gpio_set_level(dev->pin_reset, 0);
     vTaskDelay(pdMS_TO_TICKS(100));
     gpio_set_level(dev->pin_reset, 1);
     vTaskDelay(pdMS_TO_TICKS(100));
 }
 
-static void st7735_set_window(st7735_t *dev, uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
+static void st7789_set_window(st7789_t *dev, uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
     uint8_t data[4];
 
-    st7735_command(dev, ST7735_CASET);
+    st7789_command(dev, st7789_CASET);
     data[0] = x0 >> 8; data[1] = x0 & 0xFF;
     data[2] = x1 >> 8; data[3] = x1 & 0xFF;
-    st7735_data(dev, data, 4);
+    st7789_data(dev, data, 4);
 
-    st7735_command(dev, ST7735_RASET);
+    st7789_command(dev, st7789_RASET);
     data[0] = y0 >> 8; data[1] = y0 & 0xFF;
     data[2] = y1 >> 8; data[3] = y1 & 0xFF;
-    st7735_data(dev, data, 4);
+    st7789_data(dev, data, 4);
 
-    st7735_command(dev, ST7735_RAMWR);
+    st7789_command(dev, st7789_RAMWR);
 }
 
-void st7735_draw_pixel(st7735_t *dev, uint16_t x, uint16_t y, uint16_t color) {
-    if (x >= ST7735_WIDTH || y >= ST7735_HEIGHT) return;
+void st7789_draw_pixel(st7789_t *dev, uint16_t x, uint16_t y, uint16_t color) {
+    if (x >= st7789_WIDTH || y >= st7789_HEIGHT) return;
 
-    st7735_set_window(dev, x, y, x, y);
+    st7789_set_window(dev, x, y, x, y);
     uint8_t data[2] = { color >> 8, color & 0xFF };
-    st7735_data(dev, data, 2);
+    st7789_data(dev, data, 2);
 }
 
-void st7735_fill_rect(st7735_t *dev, uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
-    if ((x >= ST7735_WIDTH) || (y >= ST7735_HEIGHT)) return;
-    if ((x + w - 1) >= ST7735_WIDTH) w = ST7735_WIDTH - x;
-    if ((y + h - 1) >= ST7735_HEIGHT) h = ST7735_HEIGHT - y;
+void st7789_fill_rect(st7789_t *dev, uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
+    if ((x >= st7789_WIDTH) || (y >= st7789_HEIGHT)) return;
+    if ((x + w - 1) >= st7789_WIDTH) w = st7789_WIDTH - x;
+    if ((y + h - 1) >= st7789_HEIGHT) h = st7789_HEIGHT - y;
 
-    st7735_set_window(dev, x, y, x + w - 1, y + h - 1);
+    st7789_set_window(dev, x, y, x + w - 1, y + h - 1);
 
     uint8_t buffer[w * 2];
     for (int i = 0; i < w; i++) {
@@ -97,15 +97,15 @@ void st7735_fill_rect(st7735_t *dev, uint16_t x, uint16_t y, uint16_t w, uint16_
     }
 
     for (int row = 0; row < h; row++) {
-        st7735_data(dev, buffer, sizeof(buffer));
+        st7789_data(dev, buffer, sizeof(buffer));
     }
 }
 
-void st7735_fill_screen(st7735_t *dev, uint16_t color) {
-    st7735_fill_rect(dev, 0, 0, ST7735_WIDTH, ST7735_HEIGHT, color);
+void st7789_fill_screen(st7789_t *dev, uint16_t color) {
+    st7789_fill_rect(dev, 0, 0, st7789_WIDTH, st7789_HEIGHT, color);
 }
 
-void st7735_draw_char(st7735_t *dev, uint16_t x, uint16_t y, char caractere, uint16_t color) {
+void st7789_draw_char(st7789_t *dev, uint16_t x, uint16_t y, char caractere, uint16_t color) {
     const uint8_t *fonte = NULL;
 
     switch (caractere) {
@@ -142,21 +142,21 @@ void st7735_draw_char(st7735_t *dev, uint16_t x, uint16_t y, char caractere, uin
         uint8_t bits = fonte[linha];
         for (int coluna = 0; coluna < 5; coluna++) {
             if (bits & (1 << (4 - coluna))) {
-                st7735_draw_pixel(dev, x + coluna, y + linha, color);
+                st7789_draw_pixel(dev, x + coluna, y + linha, color);
             }
         }
     }
 }
 
-void st7735_draw_string(st7735_t *dev, uint16_t x, uint16_t y, const char *texto, uint16_t color) {
+void st7789_draw_string(st7789_t *dev, uint16_t x, uint16_t y, const char *texto, uint16_t color) {
     while (*texto) {
-        st7735_draw_char(dev, x, y, *texto, color);
+        st7789_draw_char(dev, x, y, *texto, color);
         x += 6;
         texto++;
     }
 }
 
-void st7735_init(st7735_t *dev, spi_host_device_t host, gpio_num_t sclk, gpio_num_t mosi, gpio_num_t cs, gpio_num_t dc, gpio_num_t rst) {
+void st7789_init(st7789_t *dev, spi_host_device_t host, gpio_num_t sclk, gpio_num_t mosi, gpio_num_t cs, gpio_num_t dc, gpio_num_t rst) {
     dev->pin_dc = dc;
     dev->pin_reset = rst;
 
@@ -169,7 +169,7 @@ void st7735_init(st7735_t *dev, spi_host_device_t host, gpio_num_t sclk, gpio_nu
         .miso_io_num = -1,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = ST7735_WIDTH * 2
+        .max_transfer_sz = st7789_WIDTH * 2
     };
 
     spi_device_interface_config_t devcfg = {
@@ -182,17 +182,17 @@ void st7735_init(st7735_t *dev, spi_host_device_t host, gpio_num_t sclk, gpio_nu
     ESP_ERROR_CHECK(spi_bus_initialize(host, &buscfg, SPI_DMA_CH_AUTO));
     ESP_ERROR_CHECK(spi_bus_add_device(host, &devcfg, &dev->spi));
 
-    st7735_reset(dev);
-    st7735_command(dev, ST7735_SWRESET);
+    st7789_reset(dev);
+    st7789_command(dev, st7789_SWRESET);
     vTaskDelay(pdMS_TO_TICKS(150));
 
-    st7735_command(dev, ST7735_SLPOUT);
+    st7789_command(dev, st7789_SLPOUT);
     vTaskDelay(pdMS_TO_TICKS(150));
 
-    st7735_command(dev, ST7735_COLMOD);
-    st7735_data_byte(dev, 0x05);
+    st7789_command(dev, st7789_COLMOD);
+    st7789_data_byte(dev, 0x05);
     vTaskDelay(pdMS_TO_TICKS(10));
 
-    st7735_command(dev, ST7735_DISPON);
+    st7789_command(dev, st7789_DISPON);
     vTaskDelay(pdMS_TO_TICKS(100));
 }

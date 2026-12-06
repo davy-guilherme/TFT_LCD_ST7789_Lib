@@ -5,4 +5,4 @@
 cmake_minimum_required(VERSION 3.16)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(TFT_LCD_ST7735_Lib)
+project(TFT_LCD_st7789_Lib)

@@ -1,6 +1,6 @@
 idf_component_register(
     SRCS 
-        "st7735.c"
+        "st7789.c"
         "main.c"
     INCLUDE_DIRS 
         "include"
