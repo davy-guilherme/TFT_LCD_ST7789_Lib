@@ -62,6 +62,12 @@ void st7789_reset(st7789_t *dev) {
 static void st7789_set_window(st7789_t *dev, uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
     uint8_t data[4];
 
+    // Aplica o offset da memória gráfica
+    x0 += dev->offset_x;
+    x1 += dev->offset_x;
+    y0 += dev->offset_y;
+    y1 += dev->offset_y;
+
     st7789_command(dev, st7789_CASET);
     data[0] = x0 >> 8; data[1] = x0 & 0xFF;
     data[2] = x1 >> 8; data[3] = x1 & 0xFF;
@@ -76,7 +82,7 @@ static void st7789_set_window(st7789_t *dev, uint16_t x0, uint16_t y0, uint16_t 
 }
 
 void st7789_draw_pixel(st7789_t *dev, uint16_t x, uint16_t y, uint16_t color) {
-    if (x >= st7789_WIDTH || y >= st7789_HEIGHT) return;
+    if (x >= dev->width || y >= dev->height) return;
 
     st7789_set_window(dev, x, y, x, y);
     uint8_t data[2] = { color >> 8, color & 0xFF };
@@ -84,9 +90,19 @@ void st7789_draw_pixel(st7789_t *dev, uint16_t x, uint16_t y, uint16_t color) {
 }
 
 void st7789_fill_rect(st7789_t *dev, uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color) {
-    if ((x >= st7789_WIDTH) || (y >= st7789_HEIGHT)) return;
-    if ((x + w - 1) >= st7789_WIDTH) w = st7789_WIDTH - x;
-    if ((y + h - 1) >= st7789_HEIGHT) h = st7789_HEIGHT - y;
+    // Verifica se o retângulo possui dimensões válidas
+    if (w == 0 || h == 0) return;
+
+    // Verifica se o ponto inicial está fora da tela
+    if (x >= dev->width || y >= dev->height) return;
+
+    // Limita a largura ao espaço disponível
+    if (x + w > dev->width)
+        w = dev->width - x;
+
+    // Limita a altura ao espaço disponível
+    if (y + h > dev->height)
+        h = dev->height - y;
 
     st7789_set_window(dev, x, y, x + w - 1, y + h - 1);
 
@@ -102,7 +118,7 @@ void st7789_fill_rect(st7789_t *dev, uint16_t x, uint16_t y, uint16_t w, uint16_
 }
 
 void st7789_fill_screen(st7789_t *dev, uint16_t color) {
-    st7789_fill_rect(dev, 0, 0, st7789_WIDTH, st7789_HEIGHT, color);
+    st7789_fill_rect(dev, 0, 0, dev->width, dev->height, color);
 }
 
 void st7789_draw_char(st7789_t *dev, uint16_t x, uint16_t y, char caractere, uint16_t color) {
@@ -156,9 +172,14 @@ void st7789_draw_string(st7789_t *dev, uint16_t x, uint16_t y, const char *texto
     }
 }
 
-void st7789_init(st7789_t *dev, spi_host_device_t host, gpio_num_t sclk, gpio_num_t mosi, gpio_num_t cs, gpio_num_t dc, gpio_num_t rst) {
+// ST7789P3 possui uma memória gráfica (GRAM) de 240 × 320 pixels
+void st7789_init(st7789_t *dev, spi_host_device_t host, gpio_num_t sclk, gpio_num_t mosi, gpio_num_t cs, gpio_num_t dc, gpio_num_t rst, uint16_t width, uint16_t height) {
     dev->pin_dc = dc;
     dev->pin_reset = rst;
+    dev->width = width;
+    dev->height = height;
+    dev->offset_x = (st7789_RAM_WIDTH - width) / 2;
+    dev->offset_y = (st7789_RAM_HEIGHT - height) / 2;
 
     gpio_set_direction(dc, GPIO_MODE_OUTPUT);
     gpio_set_direction(rst, GPIO_MODE_OUTPUT);
@@ -169,7 +190,7 @@ void st7789_init(st7789_t *dev, spi_host_device_t host, gpio_num_t sclk, gpio_nu
         .miso_io_num = -1,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = st7789_WIDTH * 2
+        .max_transfer_sz = dev->width * 2
     };
 
     spi_device_interface_config_t devcfg = {
@@ -182,17 +203,33 @@ void st7789_init(st7789_t *dev, spi_host_device_t host, gpio_num_t sclk, gpio_nu
     ESP_ERROR_CHECK(spi_bus_initialize(host, &buscfg, SPI_DMA_CH_AUTO));
     ESP_ERROR_CHECK(spi_bus_add_device(host, &devcfg, &dev->spi));
 
+    // Reset físico do controlador
     st7789_reset(dev);
+
+    // Reset por software
     st7789_command(dev, st7789_SWRESET);
     vTaskDelay(pdMS_TO_TICKS(150));
 
+    // Retira o controlador do modo de repouso
     st7789_command(dev, st7789_SLPOUT);
     vTaskDelay(pdMS_TO_TICKS(150));
 
+    // Configura o formato de cores RGB565 (16 bits)
     st7789_command(dev, st7789_COLMOD);
-    st7789_data_byte(dev, 0x05);
+    st7789_data_byte(dev, 0x55);
     vTaskDelay(pdMS_TO_TICKS(10));
 
+    // Configura a orientação da memória gráfica
+    st7789_command(dev, st7789_MADCTL);
+    st7789_data_byte(dev, 0x00);
+
+    // Habilita a inversão do display
+    st7789_command(dev, st7789_INVON);
+
+    // Habilita o modo de exibição normal
+    st7789_command(dev, st7789_NORON);
+
+    // Liga o display
     st7789_command(dev, st7789_DISPON);
     vTaskDelay(pdMS_TO_TICKS(100));
 }
